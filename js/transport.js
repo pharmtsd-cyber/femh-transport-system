@@ -222,7 +222,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // 5. 監聽文件類型下拉選單 (動態長出欄位)
+// 5. 監聽文件類型下拉選單 (動態長出欄位 - 還原原本設計)
   const docTypeSelect = document.getElementById('docTypeSelect');
   const container = document.getElementById('dynamicFieldsContainer');
   if (docTypeSelect && container) {
@@ -233,18 +233,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         container.innerHTML = '<div class="text-muted text-center py-4 fs-5">請先選擇送件類型</div>';
         return;
       }
+
       const config = globalDocConfigs.find(c => (c['送件類型名稱'] || c.Title) === selectedType);
       if (!config) return;
 
-      let html = '';
       const excludeKeys = ['Title', '送件類型名稱'];
-      Object.keys(config).forEach(key => {
+      const fieldKeys = Object.keys(config).filter(k => !excludeKeys.includes(k));
+      const effectiveConfig = fieldKeys.length > 0
+        ? config
+        : { '病房床號': '必填', '病歷號': '必填', '數量/張數': '必填', '領藥號': '選填' };
+
+      let html = '';
+      Object.keys(effectiveConfig).forEach(key => {
         if (!excludeKeys.includes(key)) {
-          const requirement = config[key]; 
+          const requirement = effectiveConfig[key];
           if (requirement !== '隱藏') {
             const isRequired = requirement === '必填' ? 'required' : '';
-            const star = requirement === '必填' ? '<span class="text-danger">*</span>' : '<span class="text-muted fs-6">(選填)</span>';
-            
+            const star = requirement === '必填'
+              ? '<span class="text-danger">*</span>'
+              : '<span class="text-muted fs-6">(選填)</span>';
+
             let customPlaceholder = `請輸入${key}...`;
             if (key === '病房床號') {
               customPlaceholder = '例如: 08A011';
@@ -265,10 +273,149 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         }
       });
-      if (html === '') html = '<div class="text-success text-center py-3 fw-bold"><i class="bi bi-check-circle me-2"></i>此文件不需填寫額外資料，請直接送出</div>';
+
+      if (html === '') {
+        html = '<div class="text-success text-center py-3 fw-bold"><i class="bi bi-check-circle me-2"></i>此文件不需填寫額外資料，請直接送出</div>';
+      }
       container.innerHTML = html;
     });
   }
+```[cite: 1]
+
+---
+
+### 四、 `options_admin.html` 支援 `DocType` 欄位設定（必填/選填/隱藏）
+
+在 `options_admin.html` 的 `addOptionModal` 與 `editOptionModal` 中，當選擇 `DocType` 時，下方會出現「病房床號、病歷號、數量/張數、領藥號」四個欄位的「必填 / 選填 / 隱藏」下拉選單，儲存後會直接寫入 `system_options.field_config`；選其他分類（如 `ReplyOption`、`ClinicType`、`UdCategory`）時則隱藏該區塊，維持單純選項管理與拖拉排序[cite: 2, 9]。
+
+將 `options_admin.html` 內的 `addOptionModal` 與 `editOptionModal` 替換為以下函式即可：
+
+```javascript
+    function buildFieldConfigHtml(fc) {
+      const cfg = fc || { '病房床號': '必填', '病歷號': '必填', '數量/張數': '必填', '領藥號': '選填' };
+      const fields = ['病房床號', '病歷號', '數量/張數', '領藥號'];
+      return fields.map(f => {
+        const cur = cfg[f] || '選填';
+        return `
+          <div class="col-6 mb-2">
+            <label class="small fw-bold">${f}</label>
+            <select id="fc-${f}" class="form-select form-select-sm">
+              <option value="必填" ${cur === '必填' ? 'selected' : ''}>必填</option>
+              <option value="選填" ${cur === '選填' ? 'selected' : ''}>選填</option>
+              <option value="隱藏" ${cur === '隱藏' ? 'selected' : ''}>隱藏</option>
+            </select>
+          </div>`;
+      }).join('');
+    }
+
+    function readFieldConfigFromModal() {
+      const fields = ['病房床號', '病歷號', '數量/張數', '領藥號'];
+      const out = {};
+      fields.forEach(f => {
+        const el = document.getElementById(`fc-${f}`);
+        if (el) out[f] = el.value;
+      });
+      return out;
+    }
+
+    async function addOptionModal() {
+      const category = document.getElementById('categorySelect').value;
+      const isDocType = category === 'DocType';
+
+      const { value: result } = await Swal.fire({
+        title: '新增選項',
+        width: '500px',
+        html: `
+          <div class="text-start mb-3">
+            <label class="form-label fw-bold">選項名稱 *</label>
+            <input id="swal-opt-label" class="form-control form-control-lg" placeholder="請輸入選項名稱">
+          </div>
+          ${isDocType ? `
+            <div class="text-start bg-light p-2 rounded border">
+              <div class="small fw-bold text-primary mb-2">送件表單欄位設定 (DocType)</div>
+              <div class="row">${buildFieldConfigHtml(null)}</div>
+            </div>` : ''}
+        `,
+        showCancelButton: true,
+        confirmButtonText: '新增',
+        confirmButtonColor: '#2c5343',
+        preConfirm: () => {
+          const label = document.getElementById('swal-opt-label').value.trim();
+          if (!label) {
+            Swal.showValidationMessage('請輸入選項名稱！');
+            return false;
+          }
+          return {
+            label,
+            fieldConfig: isDocType ? readFieldConfigFromModal() : null
+          };
+        }
+      });
+
+      if (result) {
+        const res = await callGAS('addDropdownOption', {
+          category,
+          label: result.label,
+          fieldConfig: result.fieldConfig
+        });
+        if (res.success) {
+          Toast.fire({ icon: 'success', title: res.message });
+          loadCategoryOptions();
+        } else {
+          Swal.fire('新增失敗', res.message, 'error');
+        }
+      }
+    }
+
+    async function editOptionModal(id) {
+      const target = currentOptions.find(o => o.id === id);
+      if (!target) return;
+      const isDocType = target.category === 'DocType';
+
+      const { value: result } = await Swal.fire({
+        title: '編輯選項',
+        width: '500px',
+        html: `
+          <div class="text-start mb-3">
+            <label class="form-label fw-bold">選項名稱 *</label>
+            <input id="swal-opt-label" class="form-control form-control-lg" value="${escapeHtml(target.label)}">
+          </div>
+          ${isDocType ? `
+            <div class="text-start bg-light p-2 rounded border">
+              <div class="small fw-bold text-primary mb-2">送件表單欄位設定 (DocType)</div>
+              <div class="row">${buildFieldConfigHtml(target.fieldConfig)}</div>
+            </div>` : ''}
+        `,
+        showCancelButton: true,
+        confirmButtonText: '儲存',
+        confirmButtonColor: '#2c5343',
+        preConfirm: () => {
+          const label = document.getElementById('swal-opt-label').value.trim();
+          if (!label) {
+            Swal.showValidationMessage('選項名稱不可為空！');
+            return false;
+          }
+          return {
+            label,
+            fieldConfig: isDocType ? readFieldConfigFromModal() : null
+          };
+        }
+      });
+
+      if (result) {
+        const res = await callGAS('editDropdownOption', {
+          id,
+          label: result.label,
+          fieldConfig: result.fieldConfig
+        });
+        if (res.success) {
+          Toast.fire({ icon: 'success', title: res.message });
+          loadCategoryOptions();
+        } else {
+          Swal.fire('更新失敗', res.message, 'error');
+        }
+      }
+    }
 
   // 6. 攔截表單送出
   const docForm = document.getElementById('docForm');

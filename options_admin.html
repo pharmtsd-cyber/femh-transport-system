@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>下拉式物件管理分頁</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="css/theme.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    .drag-item { transition: background-color 0.15s; }
+    .drag-item.dragging { opacity: 0.45; background-color: #e8efeb; }
+    .drag-item.drag-over { border-top: 3px solid #2c5343 !important; }
+    .drag-handle { cursor: grab; }
+    .drag-handle:active { cursor: grabbing; }
+  </style>
+</head>
+<body class="bg-light">
+
+  <!-- 權限登入區 -->
+  <div id="optLoginSection" class="d-flex align-items-center justify-content-center" style="min-height: 100vh;">
+    <div class="container">
+      <div class="row justify-content-center">
+        <div class="col-md-5">
+          <div class="card shadow border-primary">
+            <div class="card-body p-5">
+              <div class="text-center mb-4">
+                <i class="bi bi-ui-checks-grid display-1 text-primary mb-3 d-block"></i>
+                <h2 class="text-primary fw-bold">下拉式物件管理</h2>
+                <p class="text-muted">限「在職」＋「單位主管」＋「系統管理者(是)」</p>
+              </div>
+              <form id="optLoginForm">
+                <div class="mb-4">
+                  <label class="form-label fw-bold">員工編號</label>
+                  <input type="text" id="optLoginUserId" class="form-control form-control-lg text-center fw-bold" required autofocus placeholder="請輸入員編">
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg w-100 fw-bold">驗證並進入</button>
+              </form>
+              <div class="text-center mt-4">
+                <a href="index.html" class="text-decoration-none text-secondary">← 返回首頁</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 管理主畫面 -->
+  <div id="optMainSection" style="display: none;">
+    <nav class="navbar navbar-dark bg-primary mb-4 shadow-sm px-4">
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <span class="navbar-brand mb-0 h1 fs-3"><i class="bi bi-ui-checks-grid me-2"></i>下拉式物件管理分頁</span>
+        <span class="text-white fs-5 ms-2">管理員：<strong id="optAdminName"></strong></span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <a href="index.html" class="btn btn-outline-light fw-bold">回首頁</a>
+        <button class="btn btn-light text-primary fw-bold" onclick="logoutOptAdmin()">登出</button>
+      </div>
+    </nav>
+
+    <div class="container-fluid px-4">
+      <!-- 選擇下拉欄位/分類 -->
+      <div class="card shadow mb-4">
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <label class="fw-bold text-primary fs-5 mb-0">選擇下拉欄位/分類：</label>
+            <select id="categorySelect" class="form-select form-select-lg border-primary fw-bold" style="min-width: 260px;" onchange="loadCategoryOptions()"></select>
+            <button class="btn btn-outline-primary fw-bold" onclick="createNewCategory()">
+              <i class="bi bi-folder-plus me-1"></i>新增分類
+            </button>
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-success fw-bold" onclick="addOptionModal()">
+              <i class="bi bi-plus-circle me-1"></i>新增選項
+            </button>
+            <button class="btn btn-primary fw-bold" id="btnSaveOrder" onclick="saveDragOrder()" disabled>
+              <i class="bi bi-check2-square me-1"></i>儲存排序
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 選項清單（支援拖拉排序） -->
+      <div class="card shadow">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+          <h5 class="m-0 fw-bold text-primary" id="currentCategoryTitle">選項清單</h5>
+          <span class="text-muted small"><i class="bi bi-arrows-move me-1"></i>拖曳左側把手可調整顯示順序，調整後請按「儲存排序」</span>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 fs-5">
+              <thead class="table-light">
+                <tr>
+                  <th style="width: 70px;" class="ps-4">排序</th>
+                  <th>選項名稱</th>
+                  <th style="width: 180px;" class="text-end pe-4">操作</th>
+                </tr>
+              </thead>
+              <tbody id="optionsListBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script>
+    const CATEGORY_LABELS = {
+      DocType: '送件類型 (DocType)',
+      ReplyOption: '藥師處置方式 (ReplyOption)',
+      ClinicType: '未發藥診別 (ClinicType)',
+      UdCategory: '未發藥問題分類 (UdCategory)'
+    };
+
+    let currentOptions = [];
+    let orderChanged = false;
+    let draggedRow = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const saved = sessionStorage.getItem('optAdminUser');
+      if (saved) {
+        try {
+          const info = JSON.parse(saved);
+          enterAdminView(info.name);
+        } catch (e) {}
+      }
+    });
+
+    function enterAdminView(name) {
+      document.getElementById('optAdminName').textContent = name;
+      document.getElementById('optLoginSection').style.display = 'none';
+      document.getElementById('optMainSection').style.display = 'block';
+      initCategories();
+    }
+
+    document.getElementById('optLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userId = document.getElementById('optLoginUserId').value.trim();
+      if (!userId) return;
+
+      Toast.fire({ icon: 'info', title: '驗證權限中...', timer: 3000 });
+      const res = await callGAS('optionsAdminLogin', { userId });
+      if (res.success) {
+        sessionStorage.setItem('optAdminUser', JSON.stringify(res));
+        Toast.fire({ icon: 'success', title: `歡迎 ${res.name}` });
+        enterAdminView(res.name);
+      } else {
+        Swal.fire('權限不足', res.message, 'error');
+      }
+    });
+
+    function logoutOptAdmin() {
+      sessionStorage.removeItem('optAdminUser');
+      document.getElementById('optMainSection').style.display = 'none';
+      document.getElementById('optLoginSection').style.display = 'flex';
+      document.getElementById('optLoginUserId').value = '';
+    }
+
+    async function initCategories(preferredCat = '') {
+      const defaults = Object.keys(CATEGORY_LABELS);
+      const res = await callGAS('getOptionCategories', {});
+      const dbCats = (res.success && Array.isArray(res.data)) ? res.data : [];
+      const allCats = [...new Set([...defaults, ...dbCats])];
+
+      const select = document.getElementById('categorySelect');
+      select.innerHTML = allCats.map(c =>
+        `<option value="${c}">${CATEGORY_LABELS[c] || c}</option>`
+      ).join('');
+
+      if (preferredCat && allCats.includes(preferredCat)) {
+        select.value = preferredCat;
+      }
+      await loadCategoryOptions();
+    }
+
+    async function createNewCategory() {
+      const { value: catName } = await Swal.fire({
+        title: '新增下拉式分類/欄位代號',
+        input: 'text',
+        inputPlaceholder: '例如: WardGroup 或 UrgentLevel',
+        showCancelButton: true,
+        confirmButtonText: '建立',
+        confirmButtonColor: '#2c5343'
+      });
+
+      if (catName && catName.trim()) {
+        const clean = catName.trim();
+        await initCategories(clean);
+        Toast.fire({ icon: 'success', title: `已切換至 ${clean}，請新增選項` });
+      }
+    }
+
+    async function loadCategoryOptions() {
+      const category = document.getElementById('categorySelect').value;
+      document.getElementById('currentCategoryTitle').textContent =
+        `${CATEGORY_LABELS[category] || category} — 可選項目清單`;
+
+      const tbody = document.getElementById('optionsListBody');
+      tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-muted">載入中...</td></tr>';
+
+      const res = await callGAS('getOptionsByCategoryAdmin', { category });
+      currentOptions = (res.success && Array.isArray(res.data)) ? res.data : [];
+      orderChanged = false;
+      document.getElementById('btnSaveOrder').disabled = true;
+      renderDraggableRows();
+    }
+
+    function renderDraggableRows() {
+      const tbody = document.getElementById('optionsListBody');
+      if (currentOptions.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-muted">此下拉欄位目前尚無選項</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = currentOptions.map((opt, idx) => `
+        <tr class="drag-item" draggable="true" data-id="${opt.id}">
+          <td class="ps-4 fw-bold text-secondary">
+            <span class="drag-handle me-2" title="拖曳排序"><i class="bi bi-grip-vertical"></i></span>
+            <span>${idx + 1}</span>
+          </td>
+          <td class="fw-bold">${escapeHtml(opt.label)}</td>
+          <td class="text-end pe-4 text-nowrap">
+            <button class="btn btn-outline-primary btn-sm fw-bold me-1" onclick="editOptionModal('${opt.id}')">
+              <i class="bi bi-pencil"></i> 編輯
+            </button>
+            <button class="btn btn-outline-danger btn-sm fw-bold" onclick="deleteOption('${opt.id}')">
+              <i class="bi bi-trash"></i> 刪除
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      bindDragEvents();
+    }
+
+    function bindDragEvents() {
+      const tbody = document.getElementById('optionsListBody');
+      const rows = tbody.querySelectorAll('tr.drag-item');
+
+      rows.forEach(row => {
+        row.addEventListener('dragstart', () => {
+          draggedRow = row;
+          row.classList.add('dragging');
+        });
+
+        row.addEventListener('dragend', () => {
+          row.classList.remove('dragging');
+          tbody.querySelectorAll('tr.drag-item').forEach(r => r.classList.remove('drag-over'));
+          syncOrderFromDom();
+          draggedRow = null;
+        });
+
+        row.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (!draggedRow || draggedRow === row) return;
+          tbody.querySelectorAll('tr.drag-item').forEach(r => r.classList.remove('drag-over'));
+          row.classList.add('drag-over');
+
+          const rect = row.getBoundingClientRect();
+          const after = (e.clientY - rect.top) > rect.height / 2;
+          if (after) {
+            row.after(draggedRow);
+          } else {
+            row.before(draggedRow);
+          }
+        });
+      });
+    }
+
+    function syncOrderFromDom() {
+      const domIds = [...document.querySelectorAll('#optionsListBody tr.drag-item')].map(r => r.dataset.id);
+      const mapById = new Map(currentOptions.map(o => [o.id, o]));
+      currentOptions = domIds.map(id => mapById.get(id)).filter(Boolean);
+
+      document.querySelectorAll('#optionsListBody tr.drag-item').forEach((row, idx) => {
+        const orderSpan = row.querySelector('td:first-child span:last-child');
+        if (orderSpan) orderSpan.textContent = idx + 1;
+      });
+
+      orderChanged = true;
+      document.getElementById('btnSaveOrder').disabled = false;
+    }
+
+    async function saveDragOrder() {
+      const category = document.getElementById('categorySelect').value;
+      const orderedIds = currentOptions.map(o => o.id);
+      const res = await callGAS('saveOptionOrder', { category, orderedIds });
+      if (res.success) {
+        orderChanged = false;
+        document.getElementById('btnSaveOrder').disabled = true;
+        Toast.fire({ icon: 'success', title: '排序已儲存，前台將依此順序顯示' });
+      } else {
+        Swal.fire('儲存失敗', res.message, 'error');
+      }
+    }
+
+    async function addOptionModal() {
+      const category = document.getElementById('categorySelect').value;
+      const { value: label } = await Swal.fire({
+        title: '新增選項',
+        input: 'text',
+        inputPlaceholder: '請輸入選項名稱',
+        showCancelButton: true,
+        confirmButtonText: '新增',
+        confirmButtonColor: '#2c5343'
+      });
+
+      if (label && label.trim()) {
+        const res = await callGAS('addDropdownOption', { category, label: label.trim() });
+        if (res.success) {
+          Toast.fire({ icon: 'success', title: res.message });
+          loadCategoryOptions();
+        } else {
+          Swal.fire('新增失敗', res.message, 'error');
+        }
+      }
+    }
+
+    async function editOptionModal(id) {
+      const target = currentOptions.find(o => o.id === id);
+      if (!target) return;
+
+      const { value: label } = await Swal.fire({
+        title: '編輯選項',
+        input: 'text',
+        inputValue: target.label,
+        showCancelButton: true,
+        confirmButtonText: '儲存',
+        confirmButtonColor: '#2c5343'
+      });
+
+      if (label && label.trim() && label.trim() !== target.label) {
+        const res = await callGAS('editDropdownOption', { id, label: label.trim() });
+        if (res.success) {
+          Toast.fire({ icon: 'success', title: res.message });
+          loadCategoryOptions();
+        } else {
+          Swal.fire('更新失敗', res.message, 'error');
+        }
+      }
+    }
+
+    async function deleteOption(id) {
+      const target = currentOptions.find(o => o.id === id);
+      if (!target) return;
+
+      const { isConfirmed } = await Swal.fire({
+        title: '確定刪除此選項？',
+        html: `選項名稱：<strong>${escapeHtml(target.label)}</strong><br><span class="text-danger small">刪除後將直接從資料庫移除。</span>`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#dc3545',
+        confirmButtonText: '確認刪除',
+        cancelButtonText: '取消'
+      });
+
+      if (isConfirmed) {
+        const res = await callGAS('deleteDropdownOption', { id });
+        if (res.success) {
+          Toast.fire({ icon: 'success', title: res.message });
+          loadCategoryOptions();
+        } else {
+          Swal.fire('刪除失敗', res.message, 'error');
+        }
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+  </script>
+</body>
+</html>

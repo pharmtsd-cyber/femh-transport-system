@@ -6,14 +6,13 @@
   <title>傳送主管管理專區</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="css/theme.css">
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
 <body class="bg-light d-flex align-items-center justify-content-center" style="min-height: 100vh;">
 
   <div class="container">
-    
-    <!-- ================= 區塊 1：主管登入畫面 ================= -->
+    <!-- 區塊 1：主管登入畫面 -->
     <div id="loginSection" class="row justify-content-center">
       <div class="col-md-5">
         <div class="card shadow border-primary">
@@ -21,36 +20,40 @@
             <div class="text-center mb-4">
               <i class="bi bi-shield-lock display-1 text-primary mb-3 d-block"></i>
               <h2 class="text-primary fw-bold" style="font-size: 2.2rem;">傳送主管管理專區</h2>
-              <p class="text-muted fs-5">請輸入主管專用編號</p>
+              <p class="text-muted fs-5">請輸入管理者員編與維護密碼</p>
             </div>
             <form id="adminLoginForm">
               <div class="mb-3">
-                <input type="text" class="form-control text-center fw-bold" style="font-size: 1.5rem; padding: 10px;" id="adminLoginId" required autofocus placeholder="主管員編">
+                <input type="text" class="form-control text-center fw-bold" style="font-size: 1.5rem; padding: 10px;" id="adminLoginId" required autofocus placeholder="管理者員編">
               </div>
               <div class="mb-4">
-                <input type="password" class="form-control text-center fw-bold" style="font-size: 1.5rem; padding: 10px;" id="adminLoginPwd" required placeholder="請輸入共同密碼">
+                <input type="password" class="form-control text-center fw-bold" style="font-size: 1.5rem; padding: 10px;" id="adminLoginPwd" required placeholder="請輸入維護密碼">
               </div>
               <button type="submit" class="btn btn-primary w-100 fw-bold" style="font-size: 1.5rem; padding: 12px;">登 入</button>
             </form>
-            <div class="text-center mt-4">
-              <a href="index.html" class="text-decoration-none text-secondary fs-5">← 返回首頁大廳</a>
+            <div class="text-center mt-4 d-flex justify-content-between">
+              <a href="index.html" class="text-decoration-none text-secondary fs-6">← 返回首頁大廳</a>
+              <a href="options_admin.html" class="text-decoration-none text-primary fw-bold fs-6">下拉式物件管理分頁 →</a>
             </div>
-          </div> 
-        </div> 
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- ================= 區塊 2：員工管理後台 (登入後才會顯示) ================= -->
+    <!-- 區塊 2：員工管理後台 -->
     <div id="dashboardSection" style="display: none;">
-      <nav class="navbar navbar-dark bg-primary mb-4 shadow-sm px-4 border-radius" style="border-radius: 12px;">
-        <div class="d-flex align-items-center">
+      <nav class="navbar navbar-dark bg-primary mb-4 shadow-sm px-4" style="border-radius: 12px;">
+        <div class="d-flex align-items-center flex-wrap gap-2">
           <span class="navbar-brand mb-0 h1 fs-3"><i class="bi bi-people-fill me-2"></i>傳送人員名單管理</span>
-          <span class="text-white fs-5 ms-4">登入主管：<strong id="displayAdminName"></strong></span>
+          <span class="text-white fs-5 ms-2">登入管理者：<strong id="displayAdminName"></strong></span>
+          <span class="badge bg-light text-dark fs-6 ms-2">維護密碼已鎖定</span>
         </div>
-        <button class="btn btn-warning fw-bold me-3 shadow-sm" onclick="changeSharedPassword()">
-            <i class="bi bi-key-fill me-1"></i>變更共同密碼
-          </button>
-        <button class="btn btn-outline-light fw-bold" onclick="logoutAdmin()">安全登出</button>
+        <div class="d-flex align-items-center gap-2">
+          <a href="options_admin.html" class="btn btn-info text-dark fw-bold shadow-sm">
+            <i class="bi bi-ui-checks-grid me-1"></i>下拉式物件管理
+          </a>
+          <button class="btn btn-outline-light fw-bold" onclick="logoutAdmin()">安全登出</button>
+        </div>
       </nav>
 
       <div class="card shadow">
@@ -71,80 +74,41 @@
                   <th class="text-end pe-4">操作設定</th>
                 </tr>
               </thead>
-              <tbody id="staffTableBody">
-                <!-- 名單動態生成區 -->
-              </tbody>
+              <tbody id="staffTableBody"></tbody>
             </table>
           </div>
         </div>
       </div>
     </div>
-
   </div>
 
   <script src="js/config.js"></script>
   <script>
-// === 登入邏輯 ===
     document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('adminLoginId').value.trim().toUpperCase();
-      const pwd = document.getElementById('adminLoginPwd').value.trim(); // 抓取密碼
-      if(!id || !pwd) return;
+      const pwd = document.getElementById('adminLoginPwd').value.trim();
+      if (!id || !pwd) return;
 
-      Toast.fire({ icon: 'info', title: '驗證權限中...', timer: 5000 });
-      // ★ 把員編跟密碼一起包裝送給 adminLogin
+      Toast.fire({ icon: 'info', title: '驗證權限中...', timer: 3000 });
       const result = await callGAS('adminLogin', { staffId: id, password: pwd });
 
       if (result.success) {
-        Toast.fire({ icon: 'success', title: `歡迎主管 ${result.name}` });
+        Toast.fire({ icon: 'success', title: `歡迎管理者 ${result.name}` });
         document.getElementById('displayAdminName').textContent = result.name;
-        
         document.getElementById('loginSection').style.display = 'none';
         document.getElementById('dashboardSection').style.display = 'block';
-        
-        loadStaffList(); 
+        loadStaffList();
       } else {
         Swal.fire('拒絕存取', result.message || '員編或密碼錯誤', 'error');
-        document.getElementById('adminLoginPwd').value = ''; // 清空密碼框
+        document.getElementById('adminLoginPwd').value = '';
       }
     });
 
-// === 主管自行變更共同密碼 ===
-    async function changeSharedPassword() {
-      const adminName = document.getElementById('displayAdminName').textContent; // ★ 抓取目前登入的主管名字
-
-      const { value: newPwd } = await Swal.fire({
-        title: '變更共同密碼',
-        input: 'text',
-        inputPlaceholder: '請輸入新的共同密碼',
-        showCancelButton: true,
-        confirmButtonText: '確認變更',
-        cancelButtonText: '取消',
-        confirmButtonColor: '#C19A6B'
-      });
-
-      if (newPwd && newPwd.trim() !== '') {
-        Toast.fire({ icon: 'info', title: '背景更新中...', timer: 3000 });
-        
-        // ★ 直接傳送參數，不包雙層 payload
-        const res = await callGAS('updateSharedPassword', { 
-          newPassword: newPwd.trim(),
-          adminName: adminName 
-        });
-        
-        if (res.success) {
-          Toast.fire({ icon: 'success', title: '共同密碼已更新！' });
-        } else {
-          Swal.fire('失敗', res.message || '更新失敗', 'error');
-        }
-      }
-    }
-    
-    // === 載入名單 ===
     async function loadStaffList() {
       const tbody = document.getElementById('staffTableBody');
       tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">資料讀取中...</td></tr>';
-      
+
       const result = await callGAS('getStaffList', {});
       if (result.success) {
         if (result.data.length === 0) {
@@ -159,8 +123,7 @@
           const toggleIcon = isEnabled ? 'bi-person-fill-slash' : 'bi-person-check-fill';
           const toggleText = isEnabled ? '停用' : '啟用';
           const newStatus = isEnabled ? '停用' : '啟用';
-          
-          // ★ 核心修改：把兩個時間都組裝起來，同時顯示
+
           let timeInfo = '';
           if (staff.enableTime) {
             timeInfo += `<div class="small text-muted mt-1 fw-normal"><i class="bi bi-play-circle me-1"></i>啟用: ${staff.enableTime}</div>`;
@@ -185,15 +148,13 @@
                 <i class="bi ${toggleIcon}"></i> ${toggleText}
               </button>
             </td>
-          </tr>
-          `;
+          </tr>`;
         }).join('');
       } else {
         tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-danger">讀取失敗</td></tr>';
       }
     }
 
-    // === 開啟新增/修改表單 (使用 SweetAlert) ===
     async function openStaffModal(mode, id = '', name = '', role = '一般人員') {
       const isAdd = mode === 'add';
       const { value: formValues } = await Swal.fire({
@@ -232,26 +193,23 @@
       });
 
       if (formValues) {
-        Toast.fire({ icon: 'info', title: '背景儲存中...', timer: 5000 });
-        const payload = { 
-          type: mode, 
-          oldId: id, // 傳舊的ID給後端找資料用
-          id: formValues.id, 
-          name: formValues.name, 
-          role: formValues.role 
-        };
-        
-        const res = await callGAS('modifyStaff', payload);
+        Toast.fire({ icon: 'info', title: '背景儲存中...', timer: 3000 });
+        const res = await callGAS('modifyStaff', {
+          type: mode,
+          oldId: id,
+          id: formValues.id,
+          name: formValues.name,
+          role: formValues.role
+        });
         if (res.success) {
           Toast.fire({ icon: 'success', title: res.message });
-          loadStaffList(); // 重新整理表格
+          loadStaffList();
         } else {
           Swal.fire('失敗', res.message, 'error');
         }
       }
     }
 
-    // === 切換停用/啟用狀態 ===
     async function toggleStaffStatus(id, name, newStatus) {
       const isDisable = newStatus === '停用';
       const confirm = await Swal.fire({
@@ -264,8 +222,8 @@
       });
 
       if (confirm.isConfirmed) {
-        Toast.fire({ icon: 'info', title: '背景處理中...', timer: 5000 });
-        const res = await callGAS('modifyStaff', { type: 'toggleStatus', oldId: id, newStatus: newStatus });
+        Toast.fire({ icon: 'info', title: '背景處理中...', timer: 3000 });
+        const res = await callGAS('modifyStaff', { type: 'toggleStatus', oldId: id, newStatus });
         if (res.success) {
           Toast.fire({ icon: 'success', title: `已成功${newStatus}` });
           loadStaffList();
@@ -275,16 +233,11 @@
       }
     }
 
-function logoutAdmin() {
-      // 1. 清空員編與密碼輸入框的值
+    function logoutAdmin() {
       document.getElementById('adminLoginId').value = '';
-      document.getElementById('adminLoginPwd').value = ''; 
-      
-      // 2. 切換畫面回登入區塊
+      document.getElementById('adminLoginPwd').value = '';
       document.getElementById('dashboardSection').style.display = 'none';
       document.getElementById('loginSection').style.display = 'flex';
-      
-      // 3. 提示訊息並將游標聚焦回員編框，方便下一次登入
       Toast.fire({ icon: 'success', title: '已安全登出' });
       document.getElementById('adminLoginId').focus();
     }

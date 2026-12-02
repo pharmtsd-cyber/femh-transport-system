@@ -866,6 +866,28 @@
         }
       });
     }
+
+    async function loadDynamicFormOptions() {
+      const [clinicRes, catRes] = await Promise.all([
+        callGAS('getOptionsByCategory', { category: 'ClinicType' }),
+        callGAS('getOptionsByCategory', { category: 'UdCategory' })
+      ]);
+    
+      if (clinicRes.success && clinicRes.data && clinicRes.data.length > 0) {
+        const clinicSelect = document.getElementById('udClinicType');
+        clinicSelect.innerHTML = clinicRes.data.map((o, idx) =>
+          `<option value="${o.Title}" ${idx === 0 ? 'selected' : ''}>${o.Title}</option>`
+        ).join('');
+      }
+    
+      if (catRes.success && catRes.data && catRes.data.length > 0) {
+        const catSelect = document.getElementById('udCategory');
+        catSelect.innerHTML = catRes.data.map((o, idx) =>
+          `<option value="${o.Title}" ${idx === 0 ? 'selected' : ''}>${o.Title}</option>`
+        ).join('');
+      }
+    }
+    
   </script>
 </body>
 </html>

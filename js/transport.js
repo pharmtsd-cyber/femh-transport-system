@@ -280,18 +280,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       container.innerHTML = html;
     });
   }
-```[cite: 1]
 
----
-
-### 四、 `options_admin.html` 支援 `DocType` 欄位設定（必填/選填/隱藏）
-
-在 `options_admin.html` 的 `addOptionModal` 與 `editOptionModal` 中，當選擇 `DocType` 時，下方會出現「病房床號、病歷號、數量/張數、領藥號」四個欄位的「必填 / 選填 / 隱藏」下拉選單，儲存後會直接寫入 `system_options.field_config`；選其他分類（如 `ReplyOption`、`ClinicType`、`UdCategory`）時則隱藏該區塊，維持單純選項管理與拖拉排序[cite: 2, 9]。
-
-將 `options_admin.html` 內的 `addOptionModal` 與 `editOptionModal` 替換為以下函式即可：
-
-```javascript
-    function buildFieldConfigHtml(fc) {
+  function buildFieldConfigHtml(fc) {
       const cfg = fc || { '病房床號': '必填', '病歷號': '必填', '數量/張數': '必填', '領藥號': '選填' };
       const fields = ['病房床號', '病歷號', '數量/張數', '領藥號'];
       return fields.map(f => {

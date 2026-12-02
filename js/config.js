@@ -1,6 +1,6 @@
 // === 系統共用設定檔 (config.js) ===
 // 請替換為您部署的 Cloudflare Worker 網址
-const API_URL = "https://femh-transport-api.femhpwise.com";
+const API_URL = "https://femh-transport-api.femhpwise.com"; 
 
 async function callGAS(action, dataObj = {}, retries = 2) {
   const payload = { action, payload: dataObj };

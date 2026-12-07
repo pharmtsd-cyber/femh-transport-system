@@ -504,7 +504,7 @@
             <td>${group.chartNo}</td>
             <td><span class="badge ${typeBadge} fs-6">${latestType}</span></td>
             <td>
-              <span class="text-primary fw-bold">${latestRecord.staffName} (${latestRecord.staffId})</span> 
+              <span class="text-primary fw-bold">${formatStaffDisplay(latestRecord.staffName, latestRecord.staffId)}</span>
               <span class="text-muted small ms-1">${latestRecord.Created}</span>
             </td>
             <td><span class="badge bg-secondary rounded-pill">${group.records.length} 筆</span></td>
@@ -526,7 +526,7 @@
                     else if (subType === '取消領藥') subTypeBadge = 'bg-danger text-white'; 
                     else if (subType !== '未註記') subTypeBadge = 'bg-warning text-dark';
                     
-                    return `<tr><td>${formatRxDate(sub.rxDate)}</td><td><span class="badge ${subTypeBadge}">${subType}</span></td><td>${sub.staffName} (${sub.staffId})</td><td>${sub.Created}</td></tr>`;
+                    return `<tr><td>${formatRxDate(sub.rxDate)}</td><td><span class="badge ${subTypeBadge}">${subType}</span></td><td>${formatStaffDisplay(sub.staffName, sub.staffId)}</td><td>${sub.Created}</td></tr>`;
                   }).join('')}
                 </tbody>
               </table>
@@ -577,8 +577,8 @@
         if(r.Quantity) detailsArr.push(`數量: <span class="text-danger fw-bold">${r.Quantity}</span>`);
         if(r.PickupNo) detailsArr.push(`領藥號: <span class="text-success fw-bold">${r.PickupNo}</span>`);
         
-        const senderStr = r.SenderId ? `${r.SenderName} (${r.SenderId})` : r.SenderName;
-        const returnerStr = r.ReturnerId ? `${r.ReturnerName} (${r.ReturnerId})` : (r.ReturnerName || '');
+        const senderStr = formatStaffDisplay(r.SenderName, r.SenderId);
+        const returnerStr = formatStaffDisplay(r.ReturnerName, r.ReturnerId);
         
         const formatTime = (t) => t ? String(t).substring(5, 16).replace('-', '/') : '';
         const sendTimeStr = formatTime(r.SendTime);
@@ -660,7 +660,7 @@
           <td class="${isVoid ? 'text-muted' : 'text-danger'} fw-bold fs-5">${r.dispenseNo}</td>
           <td><span class="badge ${isVoid ? 'bg-secondary' : 'bg-danger'}">${r.problemCategory}</span></td>
           <td>${r.note || ''}</td>
-          <td><span class="text-primary fw-bold">${r.pharmaName}</span> <span class="small text-muted">(${r.pharmaId})</span></td>
+           <td><span class="text-primary fw-bold">${formatStaffDisplay(r.pharmaName, r.pharmaId)}</span></td>
           <td class="text-nowrap" style="text-decoration: none;">${actionHtml}</td>
         </tr>
         `;
@@ -886,6 +886,16 @@
           `<option value="${o.Title}" ${idx === 0 ? 'selected' : ''}>${o.Title}</option>`
         ).join('');
       }
+    }
+
+// 除非是「非名單人員」，否則不顯示員工編號
+    function formatStaffDisplay(name, id) {
+      const safeName = String(name || '').trim();
+      const safeId = String(id || '').trim();
+      if (safeName === '非名單人員' && safeId) {
+        return `${safeName} (${safeId})`;
+      }
+      return safeName;
     }
     
   </script>

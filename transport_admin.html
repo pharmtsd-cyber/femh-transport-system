@@ -31,9 +31,8 @@
               </div>
               <button type="submit" class="btn btn-primary w-100 fw-bold" style="font-size: 1.5rem; padding: 12px;">登 入</button>
             </form>
-            <div class="text-center mt-4 d-flex justify-content-between">
-              <a href="index.html" class="text-decoration-none text-secondary fs-6">← 返回首頁大廳</a>
-              <a href="options_admin.html" class="text-decoration-none text-primary fw-bold fs-6">下拉式物件管理分頁 →</a>
+            <div class="text-center mt-4">
+              <a href="index.html" class="text-decoration-none text-secondary fs-5">← 返回首頁大廳</a>
             </div>
           </div>
         </div>
@@ -48,21 +47,46 @@
           <span class="text-white fs-5 ms-2">登入管理者：<strong id="displayAdminName"></strong></span>
           <span class="badge bg-light text-dark fs-6 ms-2">維護密碼已鎖定</span>
         </div>
-        <div class="d-flex align-items-center gap-2">
-          <a href="options_admin.html" class="btn btn-info text-dark fw-bold shadow-sm">
-            <i class="bi bi-ui-checks-grid me-1"></i>下拉式物件管理
-          </a>
-          <button class="btn btn-outline-light fw-bold" onclick="logoutAdmin()">安全登出</button>
-        </div>
+        <button class="btn btn-outline-light fw-bold" onclick="logoutAdmin()">安全登出</button>
       </nav>
 
       <div class="card shadow">
         <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
-          <h4 class="m-0 text-primary fw-bold">人員清單總覽</h4>
+          <div class="d-flex align-items-center gap-2">
+            <h4 class="m-0 text-primary fw-bold">人員清單總覽</h4>
+            <span class="badge bg-primary rounded-pill fs-6" id="staffCountBadge">0 筆</span>
+          </div>
           <button class="btn btn-success fw-bold" onclick="openStaffModal('add')">
             <i class="bi bi-person-plus-fill me-1"></i>新增人員
           </button>
         </div>
+
+        <!-- 篩選器區塊 -->
+        <div class="card-body border-bottom bg-light py-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+              <label class="form-label small fw-bold text-primary mb-1">系統權限</label>
+              <select id="filterStaffRole" class="form-select border-primary" onchange="renderStaffList()">
+                <option value="" selected>全部</option>
+                <option value="管理者">管理者</option>
+                <option value="一般人員">一般人員</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-bold text-primary mb-1">狀態</label>
+              <select id="filterStaffStatus" class="form-select border-primary" onchange="renderStaffList()">
+                <option value="">全部</option>
+                <option value="啟用" selected>啟用</option>
+                <option value="停用">停用</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-bold text-primary mb-1">員工編號 / 姓名搜尋</label>
+              <input type="text" id="filterStaffKeyword" class="form-control border-primary" placeholder="🔍 輸入員工編號或姓名關鍵字..." oninput="renderStaffList()">
+            </div>
+          </div>
+        </div>
+
         <div class="card-body p-0">
           <div class="table-responsive">
             <table class="table table-hover align-middle mb-0 fs-5">
@@ -84,6 +108,8 @@
 
   <script src="js/config.js"></script>
   <script>
+    let allStaffList = [];
+
     document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('adminLoginId').value.trim().toUpperCase();
@@ -111,48 +137,71 @@
 
       const result = await callGAS('getStaffList', {});
       if (result.success) {
-        if (result.data.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">目前尚無人員資料</td></tr>';
-          return;
-        }
-
-        tbody.innerHTML = result.data.map(staff => {
-          const isEnabled = staff.status === '啟用';
-          const statusBadge = isEnabled ? 'bg-success' : 'bg-secondary';
-          const toggleBtnClass = isEnabled ? 'btn-outline-danger' : 'btn-outline-success';
-          const toggleIcon = isEnabled ? 'bi-person-fill-slash' : 'bi-person-check-fill';
-          const toggleText = isEnabled ? '停用' : '啟用';
-          const newStatus = isEnabled ? '停用' : '啟用';
-
-          let timeInfo = '';
-          if (staff.enableTime) {
-            timeInfo += `<div class="small text-muted mt-1 fw-normal"><i class="bi bi-play-circle me-1"></i>啟用: ${staff.enableTime}</div>`;
-          }
-          if (staff.disableTime) {
-            timeInfo += `<div class="small text-danger mt-1 fw-normal"><i class="bi bi-stop-circle me-1"></i>停用: ${staff.disableTime}</div>`;
-          }
-
-          return `
-          <tr>
-            <td class="ps-4 fw-bold font-monospace text-primary">${staff.id}</td>
-            <td class="fw-bold">${staff.name} ${timeInfo}</td>
-            <td>
-              <span class="badge ${staff.role === '管理者' ? 'bg-danger' : 'bg-secondary'} fs-6 me-1">${staff.role}</span>
-              <span class="badge ${statusBadge} fs-6">${staff.status}</span>
-            </td>
-            <td class="text-end pe-4">
-              <button class="btn btn-outline-primary btn-sm fw-bold me-2" onclick="openStaffModal('edit', '${staff.id}', '${staff.name}', '${staff.role}')">
-                <i class="bi bi-pencil-square"></i> 修改
-              </button>
-              <button class="btn ${toggleBtnClass} btn-sm fw-bold" onclick="toggleStaffStatus('${staff.id}', '${staff.name}', '${newStatus}')">
-                <i class="bi ${toggleIcon}"></i> ${toggleText}
-              </button>
-            </td>
-          </tr>`;
-        }).join('');
+        allStaffList = result.data || [];
+        renderStaffList();
       } else {
+        allStaffList = [];
+        document.getElementById('staffCountBadge').textContent = '0 筆';
         tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-danger">讀取失敗</td></tr>';
       }
+    }
+
+    function renderStaffList() {
+      const tbody = document.getElementById('staffTableBody');
+      const roleFilter = document.getElementById('filterStaffRole').value;
+      const statusFilter = document.getElementById('filterStaffStatus').value;
+      const keyword = document.getElementById('filterStaffKeyword').value.trim().toLowerCase();
+
+      const filtered = allStaffList.filter(staff => {
+        const matchRole = !roleFilter || staff.role === roleFilter;
+        const matchStatus = !statusFilter || staff.status === statusFilter;
+        const matchKeyword = !keyword ||
+          String(staff.id || '').toLowerCase().includes(keyword) ||
+          String(staff.name || '').toLowerCase().includes(keyword);
+        return matchRole && matchStatus && matchKeyword;
+      });
+
+      document.getElementById('staffCountBadge').textContent = `${filtered.length} 筆`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">查無符合條件的人員資料</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(staff => {
+        const isEnabled = staff.status === '啟用';
+        const statusBadge = isEnabled ? 'bg-success' : 'bg-secondary';
+        const toggleBtnClass = isEnabled ? 'btn-outline-danger' : 'btn-outline-success';
+        const toggleIcon = isEnabled ? 'bi-person-fill-slash' : 'bi-person-check-fill';
+        const toggleText = isEnabled ? '停用' : '啟用';
+        const newStatus = isEnabled ? '停用' : '啟用';
+
+        let timeInfo = '';
+        if (staff.enableTime) {
+          timeInfo += `<div class="small text-muted mt-1 fw-normal"><i class="bi bi-play-circle me-1"></i>啟用: ${staff.enableTime}</div>`;
+        }
+        if (staff.disableTime) {
+          timeInfo += `<div class="small text-danger mt-1 fw-normal"><i class="bi bi-stop-circle me-1"></i>停用: ${staff.disableTime}</div>`;
+        }
+
+        return `
+        <tr>
+          <td class="ps-4 fw-bold font-monospace text-primary">${staff.id}</td>
+          <td class="fw-bold">${staff.name} ${timeInfo}</td>
+          <td>
+            <span class="badge ${staff.role === '管理者' ? 'bg-danger' : 'bg-secondary'} fs-6 me-1">${staff.role}</span>
+            <span class="badge ${statusBadge} fs-6">${staff.status}</span>
+          </td>
+          <td class="text-end pe-4">
+            <button class="btn btn-outline-primary btn-sm fw-bold me-2" onclick="openStaffModal('edit', '${staff.id}', '${staff.name}', '${staff.role}')">
+              <i class="bi bi-pencil-square"></i> 修改
+            </button>
+            <button class="btn ${toggleBtnClass} btn-sm fw-bold" onclick="toggleStaffStatus('${staff.id}', '${staff.name}', '${newStatus}')">
+              <i class="bi ${toggleIcon}"></i> ${toggleText}
+            </button>
+          </td>
+        </tr>`;
+      }).join('');
     }
 
     async function openStaffModal(mode, id = '', name = '', role = '一般人員') {
@@ -236,6 +285,9 @@
     function logoutAdmin() {
       document.getElementById('adminLoginId').value = '';
       document.getElementById('adminLoginPwd').value = '';
+      document.getElementById('filterStaffRole').value = '';
+      document.getElementById('filterStaffStatus').value = '啟用';
+      document.getElementById('filterStaffKeyword').value = '';
       document.getElementById('dashboardSection').style.display = 'none';
       document.getElementById('loginSection').style.display = 'flex';
       Toast.fire({ icon: 'success', title: '已安全登出' });

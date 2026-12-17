@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>下拉式物件管理 - 住院藥局收發系統</title>
+  <link rel="icon" href="data:,">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
   <link rel="stylesheet" href="css/theme.css">
@@ -18,18 +19,12 @@
 </head>
 <body class="bg-light">
 
-  <!-- 權限驗證中畫面 -->
-  <div id="authLoadingSection" class="d-flex flex-column align-items-center justify-content-center" style="min-height: 100vh;">
-    <div class="spinner-border text-primary mb-3" style="width: 3rem; height: 3rem;"></div>
-    <h4 class="text-primary fw-bold">驗證藥師管理權限中...</h4>
-  </div>
-
-  <!-- 管理主畫面（驗證通過後顯示） -->
-  <div id="optMainSection" style="display: none;">
+  <!-- 管理主畫面 -->
+  <div id="optMainSection">
     <nav class="navbar navbar-dark bg-primary mb-4 shadow-sm px-4">
       <div class="d-flex align-items-center flex-wrap gap-2">
         <span class="navbar-brand mb-0 h1 fs-3"><i class="bi bi-ui-checks-grid me-2"></i>下拉式物件管理</span>
-        <span class="text-white fs-5 ms-2">管理藥師：<strong id="optAdminName"></strong></span>
+        <span class="text-white fs-5 ms-2">管理藥師：<strong id="optAdminName">載入中...</strong></span>
       </div>
       <div class="d-flex align-items-center gap-2">
         <a href="pharmacist_dashboard.html" class="btn btn-outline-light fw-bold">
@@ -98,37 +93,17 @@
     let currentOptions = [];
     let draggedRow = null;
 
-    // 進入頁面時直接以登入藥師的權限驗證
-    document.addEventListener('DOMContentLoaded', async () => {
+    // 直接使用已登入藥師身分，不額外驗證
+    document.addEventListener('DOMContentLoaded', () => {
       const pharmaId = sessionStorage.getItem('pharmaId');
-      if (!pharmaId) {
-        Swal.fire({
-          icon: 'warning',
-          title: '尚未登入',
-          text: '請先登入藥師作業系統',
-          confirmButtonColor: '#2c5343'
-        }).then(() => {
-          window.location.href = 'pharmacist_login.html';
-        });
+      const pharmaName = sessionStorage.getItem('pharmaName');
+
+      if (!pharmaId || !pharmaName) {
+        window.location.href = 'pharmacist_login.html';
         return;
       }
 
-      const res = await callGAS('optionsAdminLogin', { userId: pharmaId });
-      if (!res.success) {
-        Swal.fire({
-          icon: 'error',
-          title: '無管理權限',
-          text: res.message || '您沒有下拉式物件管理權限',
-          confirmButtonColor: '#2c5343'
-        }).then(() => {
-          window.location.href = 'pharmacist_dashboard.html';
-        });
-        return;
-      }
-
-      document.getElementById('optAdminName').textContent = `${res.name} (${res.userId})`;
-      document.getElementById('authLoadingSection').style.display = 'none';
-      document.getElementById('optMainSection').style.display = 'block';
+      document.getElementById('optAdminName').textContent = `${pharmaName} (${pharmaId})`;
       initCategories();
     });
 

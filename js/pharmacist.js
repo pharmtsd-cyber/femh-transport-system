@@ -78,6 +78,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   document.getElementById('displayPharma').textContent = `${currentPharmaName} 藥師`;
 
+  // 取得處置選項與文件類型
   const [optResult, typeResult] = await Promise.all([
     callGAS('getPharmaReplyOptions'),
     callGAS('getConfigData')
@@ -90,8 +91,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     docTypeOptionsData = typeResult.data.map(opt => opt['送件類型名稱'] || opt.Title);
   }
 
+  // 載入文件收單資料
   refreshPharmaDocs();
 
+  // 切換頁籤時自動重整
   const pharmaTabs = document.querySelectorAll('button[data-bs-toggle="tab"], button[data-bs-toggle="pill"]');
   pharmaTabs.forEach(tab => {
     tab.addEventListener('shown.bs.tab', (e) => {
@@ -101,6 +104,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
+  // 綁定重整按鈕與篩選器
   document.getElementById('btnRefreshPending')?.addEventListener('click', refreshPharmaDocs);
   document.getElementById('filterPharmaDocType')?.addEventListener('change', renderPharmaDocs);
   document.getElementById('filterPharmaChart')?.addEventListener('input', renderPharmaDocs);
@@ -108,6 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('filterPharmaDisp')?.addEventListener('input', renderPharmaDocs);
   document.getElementById('filterPharmaDate')?.addEventListener('change', refreshPharmaDocs);
 
+  // 初始化氣送作業模組
   initPneumaticModule();
 });
 
@@ -271,6 +276,7 @@ function renderPharmaDocs() {
     : '<div class="text-muted text-center py-4">此日期尚無已處理的紀錄</div>';
 }
 
+// === 藥師修改單據詳細資料 ===
 async function editDocInfo(signId) {
   const item = allPharmaData.find(d => (d.SignId || d.signId) === signId);
   if (!item) return;
@@ -344,6 +350,7 @@ async function editDocInfo(signId) {
   }
 }
 
+// === 確認收單 ===
 async function receiveDoc(signId) {
   const optionsHtml = replyOptionsData.map(opt => `<option value="${opt}">${opt}</option>`).join('');
   const { value: formValues, isConfirmed } = await Swal.fire({
@@ -585,6 +592,7 @@ function initPneumaticModule() {
     });
   }
 
+  // 今日 / 昨日清單切換
   document.getElementById('pneumaticDateSelect')?.addEventListener('change', async (e) => {
     const mode = e.target.value;
     if (mode === 'today') {

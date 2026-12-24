@@ -147,7 +147,7 @@
                         <option value="爭議處方" selected>爭議處方</option>
                         <option value="OrderRenew">OrderRenew</option>
                         <option value="重複建檔">重複建檔</option>
-                        <option value="物按領藥鍵">物按領藥鍵</option>
+                        <option value="誤按領藥鍵">誤按領藥鍵</option>
                         <option value="護理師要求不發藥">護理師要求不發藥</option>
                         <option value="剩藥帶回">剩藥帶回</option>
                         <option value="其他(填寫備註)">其他(填寫備註)</option>
@@ -254,6 +254,8 @@
     let allMedsData = [];
     let allDocsData = [];
     let allUdData = [];
+    let clinicTypeOptions = [];
+    let udCategoryOptions = [];
     let medChartInstance = null;
     let docChartInstance = null;
     let udChartInstance = null;
@@ -408,6 +410,7 @@
         btn.innerHTML = '送出';
       });
       
+      loadDynamicFormOptions();
       loadRecords();
     });
 
@@ -712,8 +715,19 @@
         ? `${rawDate.substring(0,4)}-${rawDate.substring(4,6)}-${rawDate.substring(6,8)}` 
         : '';
 
-      const clinics = ['住院藥局', '門診藥局', '急診藥局'];
-      const categories = ['爭議處方', 'OrderRenew', '重複建檔', '物按領藥鍵', '護理師要求不發藥', '剩藥帶回', '其他(填寫備註)'];
+      const clinics = clinicTypeOptions.length > 0
+        ? [...clinicTypeOptions]
+        : ['住院藥局', '門診藥局', '急診藥局'];
+      if (record.clinicType && !clinics.includes(record.clinicType)) {
+        clinics.push(record.clinicType);
+      }
+
+      const categories = udCategoryOptions.length > 0
+        ? [...udCategoryOptions]
+        : ['爭議處方', 'OrderRenew', '重複建檔', '誤按領藥鍵', '護理師要求不發藥', '剩藥帶回', '其他(填寫備註)'];
+      if (record.problemCategory && !categories.includes(record.problemCategory)) {
+        categories.push(record.problemCategory);
+      }
 
       const { value: formValues } = await Swal.fire({
         title: '修改未發藥交接紀錄',
@@ -900,19 +914,25 @@
         callGAS('getOptionsByCategory', { category: 'ClinicType' }),
         callGAS('getOptionsByCategory', { category: 'UdCategory' })
       ]);
-    
-      if (clinicRes.success && clinicRes.data && clinicRes.data.length > 0) {
+
+      if (clinicRes.success && Array.isArray(clinicRes.data) && clinicRes.data.length > 0) {
+        clinicTypeOptions = clinicRes.data.map(o => o.Title || o.label || o['選項名稱']).filter(Boolean);
         const clinicSelect = document.getElementById('udClinicType');
-        clinicSelect.innerHTML = clinicRes.data.map((o, idx) =>
-          `<option value="${o.Title}" ${idx === 0 ? 'selected' : ''}>${o.Title}</option>`
-        ).join('');
+        if (clinicSelect) {
+          clinicSelect.innerHTML = clinicTypeOptions.map((title, idx) =>
+            `<option value="${title}" ${idx === 0 ? 'selected' : ''}>${title}</option>`
+          ).join('');
+        }
       }
-    
-      if (catRes.success && catRes.data && catRes.data.length > 0) {
+
+      if (catRes.success && Array.isArray(catRes.data) && catRes.data.length > 0) {
+        udCategoryOptions = catRes.data.map(o => o.Title || o.label || o['選項名稱']).filter(Boolean);
         const catSelect = document.getElementById('udCategory');
-        catSelect.innerHTML = catRes.data.map((o, idx) =>
-          `<option value="${o.Title}" ${idx === 0 ? 'selected' : ''}>${o.Title}</option>`
-        ).join('');
+        if (catSelect) {
+          catSelect.innerHTML = udCategoryOptions.map((title, idx) =>
+            `<option value="${title}" ${idx === 0 ? 'selected' : ''}>${title}</option>`
+          ).join('');
+        }
       }
     }
 

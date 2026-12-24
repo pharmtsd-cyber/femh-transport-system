@@ -3,6 +3,33 @@ let globalDocConfigs = [];
 const scannedItems = new Set(); // ★ 將 scannedItems 提升為全域變數
 
 // ==========================================
+// 條碼檢核函式（支援 8 開頭與 45000～45999 號）
+// ==========================================
+function parseDischargeBarcode(barcodeValue) {
+  const parts = String(barcodeValue || '').split(';');
+  const chartNo = (parts[0] || '').trim();
+  const dispenseNo = (parts[2] || '').trim();
+  const rawDateStr = parts[4] || '';
+  const dateMatch = rawDateStr.match(/[A-Za-z](\d{8})/);
+  const rxDate = dateMatch ? dateMatch[1] : '';
+
+  const isValidDispenseNo = dispenseNo.startsWith('8') || /^45\d{3}$/.test(dispenseNo);
+  if (parts.length < 5 || !dispenseNo || !isValidDispenseNo) {
+    return {
+      valid: false,
+      message: '請確認是否刷對條碼，領藥號必須為 8 開頭或 45000～45999 號！'
+    };
+  }
+
+  return {
+    valid: true,
+    chartNo,
+    dispenseNo,
+    rxDate
+  };
+}
+
+// ==========================================
 // 音效模組
 // ==========================================
 function playSuccessSound() {
@@ -114,19 +141,15 @@ document.addEventListener('DOMContentLoaded', async () => {
           dateSelect.dispatchEvent(new Event('change'));
         }
 
-        const parts = barcodeValue.split(';');
-        if (parts.length < 5 || !parts[2] || !parts[2].startsWith('8')) {
+        const parsed = parseDischargeBarcode(barcodeValue);
+        if (!parsed.valid) {
           playErrorSound(); 
-          Swal.fire({ icon: 'error', title: '條碼格式錯誤', text: '請確認是否刷對條碼，領藥號必須為 8 開頭！', timer: 2000 });
+          Swal.fire({ icon: 'error', title: '條碼格式錯誤', text: parsed.message, timer: 2000 });
           barcodeInput.value = '';
           return;
         }
 
-        const chartNo = parts[0]; 
-        const dispenseNo = parts[2]; 
-        const rawDateStr = parts[4]; 
-        const dateMatch = rawDateStr.match(/[A-Za-z](\d{8})/);
-        const rxDate = dateMatch ? dateMatch[1] : '';
+        const { chartNo, dispenseNo, rxDate } = parsed;
 
         const itemKey = `${dispenseNo}-${rxDate}`;
         const isNewItem = !scannedItems.has(itemKey);
@@ -161,7 +184,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             finalTaskType = '取消領藥';
             isDuplicateLabel = true;
             isCancelDispense = true;
-            scannedItems.delete(itemKey); // 從 Set 中移除
+            scannedItems.delete(itemKey);
           } else {
             barcodeInput.value = '';
             barcodeInput.focus();
@@ -169,7 +192,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         }
 
-        // ★ 加入 staffId 以利卡片渲染
         const dataForCard = { chartNo, dispenseNo, rxDate, staffName: transName, staffId: transId, type: finalTaskType };
         
         const now = new Date();
@@ -181,7 +203,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           addCardToUI(dataForCard, cardId, true, isDuplicateLabel, isCancelDispense); 
         }
         
-        // ★ 核心修復：不論是新增還是取消，統一在最後一行將「計算後的剩餘筆數」更新至畫面
         if(totalCountSpan) totalCountSpan.textContent = scannedItems.size;
 
         localData.items.push({
@@ -222,7 +243,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-// 5. 監聽文件類型下拉選單 (動態長出欄位 - 還原原本設計)
+  // 5. 監聽文件類型下拉選單
   const docTypeSelect = document.getElementById('docTypeSelect');
   const container = document.getElementById('dynamicFieldsContainer');
   if (docTypeSelect && container) {
@@ -280,132 +301,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       container.innerHTML = html;
     });
   }
-
-  function buildFieldConfigHtml(fc) {
-      const cfg = fc || { '病房床號': '必填', '病歷號': '必填', '數量/張數': '必填', '領藥號': '選填' };
-      const fields = ['病房床號', '病歷號', '數量/張數', '領藥號'];
-      return fields.map(f => {
-        const cur = cfg[f] || '選填';
-        return `
-          <div class="col-6 mb-2">
-            <label class="small fw-bold">${f}</label>
-            <select id="fc-${f}" class="form-select form-select-sm">
-              <option value="必填" ${cur === '必填' ? 'selected' : ''}>必填</option>
-              <option value="選填" ${cur === '選填' ? 'selected' : ''}>選填</option>
-              <option value="隱藏" ${cur === '隱藏' ? 'selected' : ''}>隱藏</option>
-            </select>
-          </div>`;
-      }).join('');
-    }
-
-    function readFieldConfigFromModal() {
-      const fields = ['病房床號', '病歷號', '數量/張數', '領藥號'];
-      const out = {};
-      fields.forEach(f => {
-        const el = document.getElementById(`fc-${f}`);
-        if (el) out[f] = el.value;
-      });
-      return out;
-    }
-
-    async function addOptionModal() {
-      const category = document.getElementById('categorySelect').value;
-      const isDocType = category === 'DocType';
-
-      const { value: result } = await Swal.fire({
-        title: '新增選項',
-        width: '500px',
-        html: `
-          <div class="text-start mb-3">
-            <label class="form-label fw-bold">選項名稱 *</label>
-            <input id="swal-opt-label" class="form-control form-control-lg" placeholder="請輸入選項名稱">
-          </div>
-          ${isDocType ? `
-            <div class="text-start bg-light p-2 rounded border">
-              <div class="small fw-bold text-primary mb-2">送件表單欄位設定 (DocType)</div>
-              <div class="row">${buildFieldConfigHtml(null)}</div>
-            </div>` : ''}
-        `,
-        showCancelButton: true,
-        confirmButtonText: '新增',
-        confirmButtonColor: '#2c5343',
-        preConfirm: () => {
-          const label = document.getElementById('swal-opt-label').value.trim();
-          if (!label) {
-            Swal.showValidationMessage('請輸入選項名稱！');
-            return false;
-          }
-          return {
-            label,
-            fieldConfig: isDocType ? readFieldConfigFromModal() : null
-          };
-        }
-      });
-
-      if (result) {
-        const res = await callGAS('addDropdownOption', {
-          category,
-          label: result.label,
-          fieldConfig: result.fieldConfig
-        });
-        if (res.success) {
-          Toast.fire({ icon: 'success', title: res.message });
-          loadCategoryOptions();
-        } else {
-          Swal.fire('新增失敗', res.message, 'error');
-        }
-      }
-    }
-
-    async function editOptionModal(id) {
-      const target = currentOptions.find(o => o.id === id);
-      if (!target) return;
-      const isDocType = target.category === 'DocType';
-
-      const { value: result } = await Swal.fire({
-        title: '編輯選項',
-        width: '500px',
-        html: `
-          <div class="text-start mb-3">
-            <label class="form-label fw-bold">選項名稱 *</label>
-            <input id="swal-opt-label" class="form-control form-control-lg" value="${escapeHtml(target.label)}">
-          </div>
-          ${isDocType ? `
-            <div class="text-start bg-light p-2 rounded border">
-              <div class="small fw-bold text-primary mb-2">送件表單欄位設定 (DocType)</div>
-              <div class="row">${buildFieldConfigHtml(target.fieldConfig)}</div>
-            </div>` : ''}
-        `,
-        showCancelButton: true,
-        confirmButtonText: '儲存',
-        confirmButtonColor: '#2c5343',
-        preConfirm: () => {
-          const label = document.getElementById('swal-opt-label').value.trim();
-          if (!label) {
-            Swal.showValidationMessage('選項名稱不可為空！');
-            return false;
-          }
-          return {
-            label,
-            fieldConfig: isDocType ? readFieldConfigFromModal() : null
-          };
-        }
-      });
-
-      if (result) {
-        const res = await callGAS('editDropdownOption', {
-          id,
-          label: result.label,
-          fieldConfig: result.fieldConfig
-        });
-        if (res.success) {
-          Toast.fire({ icon: 'success', title: res.message });
-          loadCategoryOptions();
-        } else {
-          Swal.fire('更新失敗', res.message, 'error');
-        }
-      }
-    }
 
   // 6. 攔截表單送出
   const docForm = document.getElementById('docForm');
@@ -485,7 +380,6 @@ function addCardToUI(data, cardId, isPending, isDuplicate = false, isCancel = fa
         <span class="badge ${isCancel ? 'bg-danger' : 'bg-success'} me-2 fs-6">
           <i class="bi ${isCancel ? 'bi-x-circle' : 'bi-person-walking'} me-1"></i>${data.type}
         </span>
-        <!-- ★ 卡片底部增加顯示 staffId -->
         由 <span class="fw-bold text-success">${data.staffName} (${data.staffId}) 傳送</span> 處理
       </div>
     </div>`;
@@ -566,7 +460,6 @@ async function loadTodayDocs() {
     unresolvedData.sort(sortDesc);
     resolvedData.sort(sortDesc);
 
-// 卡片渲染函數
     const renderCards = (dataArray, emptyMsg) => {
       if (dataArray.length === 0) return `<div class="text-muted text-center py-5 fs-5">${emptyMsg}</div>`;
       
@@ -587,7 +480,6 @@ async function loadTodayDocs() {
         const sendTime = item.sendTime || item.SendTime || '';
         const receiveTime = item.receiveTime || item.ReceiveTime || '';
         
-        // ★ 新增：抓取領回人與領回時間
         const returner = item.returnerName || item.ReturnerName || '';
         const returnerId = item.returnerId || item.ReturnerId || '';
         const returnTime = item.returnTime || item.ReturnTime || '';
@@ -603,7 +495,6 @@ async function loadTodayDocs() {
         else if (status.includes('已結案') || status.includes('已領回') || status === '收下不歸還') { statusBadge = 'bg-secondary text-white'; borderColor = 'border-secondary'; }
         else if (status !== '待藥師收單') { statusBadge = 'bg-primary text-white'; borderColor = 'border-primary'; }
 
-        // ★ 組合顯示文字與格式化時間 (MM/DD HH:mm)
         const senderStr = senderId ? `${sender} (${senderId})` : sender;
         const returnerStr = returnerId ? `${returner} (${returnerId})` : returner;
         const formatTime = (t) => t ? String(t).substring(5, 16).replace('-', '/') : '';
@@ -629,7 +520,6 @@ async function loadTodayDocs() {
                 <span class="badge ${statusBadge} fs-6 me-2">${status}</span>
                 <strong class="fs-4 text-dark align-middle">${type}</strong>
               </div>
-              <!-- ★ 已移除右上角時間 -->
             </div>
             
             <div class="text-secondary mb-2 mt-2 lh-base border-bottom pb-2">
@@ -819,7 +709,6 @@ document.getElementById('medDateSelect')?.addEventListener('change', async (e) =
       const latestState = {}; 
       myItems.forEach(r => {
         latestState[`${r.dispNo}-${r.rxDate}`] = r.TaskType;
-        // ★ 加入 staffId 給昨日歷史的 mockData
         const mockData = { dispenseNo: r.dispNo, rxDate: r.rxDate, chartNo: r.chartNo, type: r.TaskType, staffName: r.staffName, staffId: r.staffId, timeString: r.time };
         addCardToUI(mockData, 'y_'+Date.now()+Math.random(), true, false, r.TaskType === '取消領藥');
       });

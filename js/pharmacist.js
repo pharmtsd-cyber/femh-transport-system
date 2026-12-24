@@ -6,6 +6,33 @@ let replyOptionsData = [];
 let allPharmaData = [];
 
 // ==========================================
+// 條碼檢核函式（支援 8 開頭與 45000～45999 號）
+// ==========================================
+function parsePneumaticBarcode(barcodeValue) {
+  const parts = String(barcodeValue || '').split(';');
+  const chartNo = (parts[0] || '').trim();
+  const dispenseNo = (parts[2] || '').trim();
+  const rawDateStr = parts[4] || '';
+  const dateMatch = rawDateStr.match(/[A-Za-z](\d{8})/);
+  const rxDate = dateMatch ? dateMatch[1] : '';
+
+  const isValidDispenseNo = dispenseNo.startsWith('8') || /^45\d{3}$/.test(dispenseNo);
+  if (parts.length < 5 || !dispenseNo || !isValidDispenseNo) {
+    return {
+      valid: false,
+      message: '請確認是否刷對條碼，領藥號必須為 8 開頭或 45000～45999 號！'
+    };
+  }
+
+  return {
+    valid: true,
+    chartNo,
+    dispenseNo,
+    rxDate
+  };
+}
+
+// ==========================================
 // 音效模組
 // ==========================================
 function playSuccessSound() {
@@ -51,7 +78,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   document.getElementById('displayPharma').textContent = `${currentPharmaName} 藥師`;
 
-  // 取得處置選項與文件類型
   const [optResult, typeResult] = await Promise.all([
     callGAS('getPharmaReplyOptions'),
     callGAS('getConfigData')
@@ -64,10 +90,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     docTypeOptionsData = typeResult.data.map(opt => opt['送件類型名稱'] || opt.Title);
   }
 
-  // 載入文件收單資料
   refreshPharmaDocs();
 
-  // 切換頁籤時自動重整
   const pharmaTabs = document.querySelectorAll('button[data-bs-toggle="tab"], button[data-bs-toggle="pill"]');
   pharmaTabs.forEach(tab => {
     tab.addEventListener('shown.bs.tab', (e) => {
@@ -77,7 +101,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  // 綁定重整按鈕與篩選器
   document.getElementById('btnRefreshPending')?.addEventListener('click', refreshPharmaDocs);
   document.getElementById('filterPharmaDocType')?.addEventListener('change', renderPharmaDocs);
   document.getElementById('filterPharmaChart')?.addEventListener('input', renderPharmaDocs);
@@ -85,7 +108,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('filterPharmaDisp')?.addEventListener('input', renderPharmaDocs);
   document.getElementById('filterPharmaDate')?.addEventListener('change', refreshPharmaDocs);
 
-  // 初始化氣送作業模組
   initPneumaticModule();
 });
 
@@ -249,7 +271,6 @@ function renderPharmaDocs() {
     : '<div class="text-muted text-center py-4">此日期尚無已處理的紀錄</div>';
 }
 
-// === 藥師修改單據詳細資料 ===
 async function editDocInfo(signId) {
   const item = allPharmaData.find(d => (d.SignId || d.signId) === signId);
   if (!item) return;
@@ -323,7 +344,6 @@ async function editDocInfo(signId) {
   }
 }
 
-// === 確認收單 ===
 async function receiveDoc(signId) {
   const optionsHtml = replyOptionsData.map(opt => `<option value="${opt}">${opt}</option>`).join('');
   const { value: formValues, isConfirmed } = await Swal.fire({
@@ -464,20 +484,16 @@ function initPneumaticModule() {
           dateSelect.dispatchEvent(new Event('change'));
         }
 
-        const parts = barcodeValue.split(';');
-        if (parts.length < 5 || !parts[2] || !parts[2].startsWith('8')) {
+        const parsed = parsePneumaticBarcode(barcodeValue);
+        if (!parsed.valid) {
           playErrorSound();
-          Swal.fire({ icon: 'error', title: '條碼格式錯誤', text: '請確認是否刷對條碼，領藥號必須為 8 開頭！', timer: 2000 });
+          Swal.fire({ icon: 'error', title: '條碼格式錯誤', text: parsed.message, timer: 2000 });
           pBarcodeInput.value = '';
           pBarcodeInput.focus();
           return;
         }
 
-        const chartNo = parts[0];
-        const dispenseNo = parts[2];
-        const rawDateStr = parts[4];
-        const dateMatch = rawDateStr.match(/[A-Za-z](\d{8})/);
-        const rxDate = dateMatch ? dateMatch[1] : '';
+        const { chartNo, dispenseNo, rxDate } = parsed;
 
         const itemKey = `${dispenseNo}-${rxDate}`;
         const isNewItem = !pScannedItems.has(itemKey);
@@ -569,7 +585,6 @@ function initPneumaticModule() {
     });
   }
 
-  // 今日 / 昨日清單切換
   document.getElementById('pneumaticDateSelect')?.addEventListener('change', async (e) => {
     const mode = e.target.value;
     if (mode === 'today') {

@@ -118,7 +118,7 @@
               </div>
               <div class="card-body">
                 <form id="undispensedForm">
-                  <div class="row g-3 align-items-end">
+                  <div class="row g-2 align-items-end">
                     <div class="col-md-2">
                       <label class="form-label fw-bold text-muted">診別</label>
                       <select id="udClinicType" class="form-select border-danger">
@@ -128,12 +128,18 @@
                       </select>
                     </div>
                     <div class="col-md-2">
+                      <label class="form-label fw-bold text-muted">目前登入者（點此切換）</label>
+                      <button type="button" id="udCurrentPharmaBtn" class="btn btn-outline-danger w-100 text-start fw-bold text-truncate" onclick="promptSwitchPharmacist()" title="點選切換登入藥師">
+                        <i class="bi bi-person-check me-1"></i><span id="udCurrentPharmaName">尚未登入</span>
+                      </button>
+                    </div>
+                    <div class="col-md-2">
                       <label class="form-label fw-bold text-muted">處方日期</label>
                       <input type="date" id="udRxDate" class="form-control border-danger" required>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-md-1">
                       <label class="form-label fw-bold text-muted">領藥號</label>
-                      <input type="text" id="udDispenseNo" class="form-control border-danger" required placeholder="例如: 80001">
+                      <input type="text" id="udDispenseNo" class="form-control border-danger" required placeholder="80001">
                     </div>
                     <div class="col-md-2">
                       <label class="form-label fw-bold text-muted">問題分類</label>
@@ -147,7 +153,7 @@
                         <option value="其他(填寫備註)">其他(填寫備註)</option>
                       </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                       <label class="form-label fw-bold text-muted">備註/處方建議</label>
                       <textarea id="udNote" class="form-control border-danger" rows="1" placeholder="填寫詳細原因..."></textarea>
                     </div>
@@ -252,12 +258,51 @@
     let docChartInstance = null;
     let udChartInstance = null;
 
+    function updateCurrentPharmaDisplay() {
+      const nameEl = document.getElementById('udCurrentPharmaName');
+      if (!nameEl) return;
+      const pharmaId = (sessionStorage.getItem('pharmaId') || '').trim();
+      const pharmaName = (sessionStorage.getItem('pharmaName') || '').trim();
+      nameEl.textContent = pharmaName ? `${pharmaName} 藥師 (${pharmaId})` : '尚未登入（點此登入）';
+    }
+
+    async function promptSwitchPharmacist(onSuccessCallback = null) {
+      const { value: loginId } = await Swal.fire({
+        title: '藥師身分驗證',
+        input: 'text',
+        inputPlaceholder: '請輸入藥師員工編號',
+        showCancelButton: true,
+        confirmButtonText: '登入',
+        cancelButtonText: '取消',
+        confirmButtonColor: '#dc3545'
+      });
+
+      if (!loginId || !loginId.trim()) return false;
+
+      Swal.fire({ title: '驗證中...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      const res = await callGAS('pharmacistLogin', { staffId: loginId.trim().toUpperCase() });
+      if (res.success) {
+        sessionStorage.setItem('pharmaId', res.staffId);
+        sessionStorage.setItem('pharmaName', res.name);
+        updateCurrentPharmaDisplay();
+        Swal.fire({ icon: 'success', title: `歡迎 ${res.name} 藥師`, timer: 1500, showConfirmButton: false });
+        if (typeof onSuccessCallback === 'function') {
+          onSuccessCallback();
+        }
+        return true;
+      } else {
+        Swal.fire('登入失敗', res.message, 'error');
+        return false;
+      }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
       const now = new Date();
       const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       document.getElementById('startDate').value = today;
       document.getElementById('endDate').value = today;
       document.getElementById('udRxDate').value = today;
+      updateCurrentPharmaDisplay();
       
       document.getElementById('filterMedDisp').addEventListener('input', renderMeds);
       document.getElementById('filterMedChart').addEventListener('input', renderMeds);
@@ -275,32 +320,14 @@
         
         if (!pharmaId) {
           e.preventDefault();
-          const { value: loginId } = await Swal.fire({
-            title: '藥師身分驗證',
-            input: 'text',
-            inputPlaceholder: '請輸入藥師員工編號',
-            showCancelButton: true,
-            confirmButtonText: '登入',
-            cancelButtonText: '取消',
-            confirmButtonColor: '#dc3545'
+          await promptSwitchPharmacist(() => {
+            const tab = new bootstrap.Tab(document.getElementById('undispensed-tab'));
+            tab.show();
           });
-
-          if (loginId) {
-            Swal.fire({ title: '驗證中...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            const res = await callGAS('pharmacistLogin', { staffId: loginId.trim().toUpperCase() });
-            if (res.success) {
-              sessionStorage.setItem('pharmaId', res.staffId);
-              sessionStorage.setItem('pharmaName', res.name);
-              Swal.fire({ icon: 'success', title: `歡迎 ${res.name} 藥師`, timer: 1500, showConfirmButton: false });
-              
-              const tab = new bootstrap.Tab(document.getElementById('undispensed-tab'));
-              tab.show();
-            } else {
-              Swal.fire('登入失敗', res.message, 'error');
-            }
-          }
           return;
         }
+
+        updateCurrentPharmaDisplay();
 
         // 已登入：將日期自動設為近 3 天
         const end = new Date();
@@ -414,6 +441,7 @@
       renderDocs();
       renderUndispensed();
       renderDashboard();
+      updateCurrentPharmaDisplay();
     }
 
     function populateDocTypes() {
@@ -888,7 +916,7 @@
       }
     }
 
-// 除非是「非名單人員」，否則不顯示員工編號
+    // 除非是「非名單人員」，否則不顯示員工編號
     function formatStaffDisplay(name, id) {
       const safeName = String(name || '').trim();
       const safeId = String(id || '').trim();
